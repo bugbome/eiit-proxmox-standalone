@@ -4,6 +4,8 @@ Portable, on-demand infrastructure auditing. No inventory registration, Windows 
 
 ## Quick start
 
+For the one-file workflow, download and review the root-level `eiit-standalone.sh`, then run `bash eiit-standalone.sh` on your authorized Proxmox host. Use `--output-dir /root/eiit-reports` to choose a report location or `--self-test` to execute the embedded synthetic tests without a live hardware audit. No other repository files are needed for this entry point. Temporary embedded sources are cleaned up after normal exit or handled interruption; report folders are retained. The multi-file workflow below remains available for maintainers.
+
 1. Download the ZIP of this development branch from GitHub (authentication required while the repository is private).
 2. Extract it on your workstation. Transfer the repository's unchanged `proxmox-hardware-audit-v1.3.sh` and the `standalone/` directory to a private temporary directory on the Proxmox host, preserving the directory layout.
 3. Review both scripts before running them as root.
@@ -46,4 +48,4 @@ The previous preview passed six synthetic-fixture tests and generated both image
 python3 standalone/tests/test_standalone.py -v
 ```
 
-Live testing of the revised renderer, visual/data parity with Fleet Edition, and broader Proxmox compatibility remain pending. Keep the existing Fleet release intact; do not treat this preview as a stable release. Public visibility has not been enabled.
+The revised multi-file renderer passed eight tests in 0.628 seconds and a live SVG/PNG audit on the HP EliteDesk with native Cairo on December 2, 2026. The operator approved the Fleet-inspired appearance. The new single-file launcher embeds the same collector, renderer and test sources; its end-to-end validation, OptiPlex validation, detailed data parity and broader Proxmox compatibility remain pending. Keep the existing Fleet release intact; do not treat this preview as a stable release. Public visibility has not been enabled.
