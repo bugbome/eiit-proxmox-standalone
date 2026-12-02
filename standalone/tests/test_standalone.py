@@ -64,6 +64,24 @@ class Tests(unittest.TestCase):
             self.assertEqual(list(out.iterdir()),[])
     def test_no_renderer(self):
         import sys
-        with patch.object(ei.shutil,'which',return_value=None),patch.dict(sys.modules,{'cairosvg':None}):
-            self.assertFalse(ei.png(Path('.')))
+        import zlib
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d); ei.reports(RAW,out)
+            with patch.object(ei.shutil,'which',return_value=None),patch.dict(sys.modules,{'cairosvg':None}):
+                self.assertTrue(ei.png(out))
+            data=(out/'Hardware-Dashboard.png').read_bytes()
+            self.assertEqual(data[:8],b'\x89PNG\r\n\x1a\n')
+            self.assertEqual(struct.unpack('>II',data[16:24]),(3200,1900))
+            pos=8; payload=[]
+            while pos<len(data):
+                n=struct.unpack('>I',data[pos:pos+4])[0]
+                tag=data[pos+4:pos+8]; chunk=data[pos+8:pos+8+n]
+                self.assertEqual(zlib.crc32(tag+chunk)&0xffffffff,struct.unpack('>I',data[pos+8+n:pos+12+n])[0])
+                if tag==b'IDAT': payload.append(chunk)
+                pos+=12+n
+            pixels=zlib.decompress(b''.join(payload))
+            self.assertEqual(len(pixels),1900*(1+3200*3))
+            self.assertEqual(pixels[1:4],bytes.fromhex('38BDF8'))
+            self.assertIn(bytes.fromhex('182333'),pixels)
+            self.assertIn(bytes.fromhex('E2E8F0'),pixels)
 if __name__=='__main__': unittest.main()
