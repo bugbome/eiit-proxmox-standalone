@@ -67,7 +67,7 @@ class Tests(unittest.TestCase):
         import zlib
         with tempfile.TemporaryDirectory() as d:
             out=Path(d); ei.reports(RAW,out)
-            with patch.object(ei.shutil,'which',return_value=None),patch.dict(sys.modules,{'cairosvg':None}):
+            with patch.object(ei,'native_cairo_png',side_effect=OSError('simulated missing Cairo')),patch.object(ei.shutil,'which',return_value=None),patch.dict(sys.modules,{'cairosvg':None}):
                 self.assertTrue(ei.png(out))
             data=(out/'Hardware-Dashboard.png').read_bytes()
             self.assertEqual(data[:8],b'\x89PNG\r\n\x1a\n')
@@ -84,4 +84,31 @@ class Tests(unittest.TestCase):
             self.assertEqual(pixels[1:4],bytes.fromhex('38BDF8'))
             self.assertIn(bytes.fromhex('182333'),pixels)
             self.assertIn(bytes.fromhex('E2E8F0'),pixels)
+    def test_fleet_style(self):
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d); ei.reports(RAW,out)
+            svg=ET.parse(out/'Hardware-Dashboard.svg').getroot()
+            texts={e.text:e.attrib for e in svg if e.tag.endswith('}text')}
+            for name in ('05 / POWER & ENERGY INTELLIGENCE','CPU PACKAGE POWER','PLATFORM POWER (PSYS)','WHOLE-PC POWER SCENARIO','PROJECTED MONTHLY ENERGY','PROJECTED MONTHLY COST (USD)','07 / STORAGE HEALTH & RELIABILITY','08 / PROXMOX CLUSTER & QUORUM'):
+                self.assertIn(name,texts)
+            self.assertEqual(texts['7.20 - 18.00 kWh']['fill'],'#FBBF24')
+            self.assertEqual(texts['$1.08 - $2.70']['fill'],'#FBBF24')
+            self.assertEqual(texts['5 W']['fill'],'#4ADE80')
+            self.assertEqual(texts['Passed']['fill'],'#4ADE80')
+            self.assertEqual(texts['5 W']['font-weight'],'bold')
+            self.assertIn('Segoe UI',texts['5 W']['font-family'])
+            self.assertEqual(texts['05 / POWER & ENERGY INTELLIGENCE']['x'],'1112')
+            self.assertEqual(texts['05 / POWER & ENERGY INTELLIGENCE']['y'],'654')
+    def test_native_cairo(self):
+        import ctypes.util
+        if not ctypes.util.find_library('cairo'):
+            self.skipTest('Native Cairo not found; smooth font validation pending')
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d); ei.reports(RAW,out)
+            target=out/'Hardware-Dashboard.png'
+            ei.native_cairo_png(out/'Hardware-Dashboard.svg',target)
+            data=target.read_bytes()
+            self.assertEqual(data[:8],b'\x89PNG\r\n\x1a\n')
+            self.assertEqual(struct.unpack('>II',data[16:24]),(3200,1900))
+            self.assertGreater(len(data),10000)
 if __name__=='__main__': unittest.main()
