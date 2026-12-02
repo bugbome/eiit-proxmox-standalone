@@ -68,38 +68,123 @@ def reports(raw, out):
     energy = [('CPU package power',package),('Platform power',platform),('Controller power',controller),('Wall-outlet power','Not measured'),('Illustrative whole-PC scenario','10-25 W (not hardware-derived)'),('Projected energy','7.20-18.00 kWh / 30 days'),('Projected cost','$1.08-$2.70 at $0.15/kWh')]
     write('Energy-Summary.txt','POWER & ENERGY INTELLIGENCE\n'+'\n'.join(k+': '+v for k,v in energy)+'\nIllustration assumes 24/7 constant power; excludes fees and taxes. CPU and platform domains may overlap; do not add. External meter required for wall power.')
     write('Device-Summary.txt','DEVICE & OPERATING SYSTEM\n'+'\n'.join(k+': '+v for k,v in device+[("PCI GPU",g) for g in gpu])+'\nGPU memory and OS installation date are not established by this audit.')
-    def fields(*keys): return [(k,f(k)) for k in keys]
-    panels = [
-        ('PROCESSOR & MEMORY', fields('Model name','Visible physical cores','CPU(s)','CPU min MHz','CPU max MHz','Installed physical RAM','RAM used (total-available)','RAM available','Occupied slots identified','Memory slots reported')+[('RAM type',match(raw,r'^[ \t]+Type:[ \t]*([^\r\n]+)')),('Configured speed',match(raw,r'^[ \t]+Configured Memory Speed:[ \t]*([^\r\n]+)'))]),
-        ('NETWORK & CONNECTIVITY', [('Management (vmbr0)',match(raw,r'^vmbr0\s+\S+\s+([0-9.]+/\d+)')),('Gateway (vmbr0)',match(raw,r'^default via\s+(\S+)\s+dev\s+vmbr0\b')),('DNS resolver',match(raw,r'^nameserver\s+(\S+)')),('Tailscale address',match(raw,r'^tailscale0\s+\S+\s+([0-9.]+/\d+)'))]+fields('Permanent hardware MAC','Link speed','Duplex (kernel)','MTU (bytes)','Backend state','Reported health warnings')),
-        ('STORAGE & FIRMWARE', [('Physical disks',str(len(disk_lines)) if disk_lines else UNKNOWN),('Root filesystem used',root)]+fields('Motherboard','BIOS version')+[(f'Disk {i+1}',d) for i,d in enumerate(disk_lines[:3])]),
-        ('SYSTEM HEALTH & NOTES', [('Failed services',match(raw,r'^(\d+) loaded units listed\.')),('Proxmox VE',pve)]+fields('Kernel','Report time')+[('Running containers','See full inventory'),('Scope','Snapshot, not complete diagnosis'),('Missing telemetry','Not proof of good health')]),
-        ('POWER & ENERGY INTELLIGENCE',energy+[('Basis','Illustrative; external meter needed'),('Note','CPU/platform domains may overlap')]),
-        ('DEVICE & OPERATING SYSTEM',device[1:]+[('PCI GPU',g) for g in gpu[:2]]),
-        ('STORAGE HEALTH & RELIABILITY',fields('SMART disks detected','SMART passed','SMART review','SMART unknown')+[(r[0],' | '.join(r[1:])) for r in rows(raw,'EIIT_DISK',8)[:4]]+[(r[0]+'/'+r[1],' | '.join(r[2:])) for r in rows(raw,'EIIT_POOL',5)[:2]]+[('Storage inventory',str(len(rows(raw,'EIIT_STORAGE',3)))+' cached rows'),('SMART','Passed does not guarantee reliability')]),
-        ('PROXMOX CLUSTER & QUORUM',fields('Cluster mode','Cluster name','Cluster quorate','Cluster member count','Cluster total votes','Cluster expected votes','Cluster quorum threshold','Service corosync','Service pve-cluster')+[(r[0],' | '.join(r[1:])) for r in rows(raw,'EIIT_NODE',5)[:6]]+[('Note','Cached metrics may be stale')]),
-        ('SECURITY POSTURE ASSESSMENT',fields('SSH root login','SSH password authentication','SSH public key authentication','Firewall datacenter enabled','Firewall node enabled','Service pve-firewall','Service proxmox-firewall','Service fail2ban','Cached upgradable packages','Newest APT package index UTC','CPU vulnerable reports','CPU vulnerability entries','Secure Boot','TPM device observed','Reboot-required marker','Local PVE certificate expiry')+[('Scope','Cached updates; no compliance verdict')]),
-    ]
-    metrics = [('CPU BUSY',f('CPU busy (excludes I/O wait)')),('RAM UTILIZATION',f('RAM utilization')),('CPU PACKAGE TEMP',match(raw,r'^coretemp\s+Package id 0\s+([^\r\n]+)')),('CPU PACKAGE POWER',package)]
+    # Fleet-inspired layout: one shared scene for SVG and PNG.
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="3200" height="1900" viewBox="0 0 3200 1900">']
-    def rect(x,y,w,h,c): svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{c}"/>')
-    def text(x,y,value,size=23,color='#E2E8F0',limit=64):
+    BG, PANEL, CYAN, HEAD, LABEL, WHITE, GREEN, GOLD = ('#0B1220','#182333','#38BDF8','#7DD3FC','#94A3B8','#E2E8F0','#4ADE80','#FBBF24')
+    def rect(x,y,w,h,c):
+        svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{c}"/>')
+    def text(x,y,value,size=23,color=WHITE,w=976,bold=False):
         value = ''.join(c if c.isprintable() else ' ' for c in str(value))
-        if len(value)>limit: value=value[:limit-1]+'…'
-        svg.append(f'<text x="{x}" y="{y}" font-family="DejaVu Sans Mono, monospace" font-size="{size}" fill="{color}">{html.escape(value)}</text>')
-    rect(0,0,3200,1900,'#0B1220'); rect(0,0,3200,8,'#38BDF8')
-    text(40,50,'PROXMOX | INFRASTRUCTURE INTELLIGENCE',28,'#7DD3FC')
-    text(40,99,f('Hostname').upper()+' / '+f('Product model'),35,limit=125)
-    text(1720,48,f('Report time')+' | PVE '+pve,20,limit=110)
+        # Conservative proportional width budget; full values remain in TXT.
+        def width(v):
+            return sum(0.30 if c in ' ilI.,:;!|/' else 0.88 if c in 'MW@%#' else 0.64 if c.isupper() else 0.57 for c in v)*size
+        if width(value)>w:
+            while value and width(value+'…')>w:
+                value=value[:-1]
+            value+='…'
+        weight='bold' if bold else 'normal'
+        svg.append(f'<text x="{x}" y="{y}" font-family="Segoe UI, Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="{size}" font-weight="{weight}" data-max-width="{w}" fill="{color}">{html.escape(value)}</text>')
+    def panel(x,y,h,title):
+        rect(x,y,1024,h,PANEL); rect(x,y,4,h,CYAN)
+        text(x+24,y+40,title,26,HEAD,976,True)
+    def item(x,y,label,value,size=23):
+        text(x,y,label,21,LABEL,365)
+        text(x+373,y,value,size,WHITE,603,True)
+    def items(x,y,entries,step=32):
+        for i,(k,v) in enumerate(entries): item(x,y+i*step,k,v)
+    def note(x,y,v,color=LABEL):
+        text(x,y,v,20,color,976)
+    def table(x,y,headers,data,widths,smart=False):
+        positions=[x+sum(widths[:i]) for i in range(len(widths))]
+        for xx,ww,h in zip(positions,widths,headers): text(xx,y,h,19,HEAD,ww-8,True)
+        for i,row in enumerate(data):
+            for j,(xx,ww,v) in enumerate(zip(positions,widths,row)):
+                color=(GREEN if v=='Passed' else GOLD if v=='Review' else LABEL) if smart and j==1 else WHITE
+                text(xx,y+40+i*36,v,21,color,ww-8,smart and j==1)
+    def tile(x,y,k,v,n,c):
+        rect(x,y,480,106,BG); text(x+14,y+27,k,19,LABEL,452,True)
+        text(x+14,y+66,v,32,c,452,True); text(x+14,y+94,n,17,LABEL,452)
+    rect(0,0,3200,1900,BG); rect(0,0,3200,8,CYAN)
+    text(40,49,'PROXMOX | INFRASTRUCTURE INTELLIGENCE',25,HEAD,1500,True)
+    text(40,98,f('Hostname').upper()+' / '+f('Product model'),38,'#F8FAFC',3120,True)
+    text(1600,46,f('Report time')+' | Proxmox VE '+pve+' | Standalone',21,LABEL,1560)
+    metrics=[('CPU BUSY',f('CPU busy (excludes I/O wait)')),('RAM UTILIZATION',f('RAM utilization')),('CPU PACKAGE TEMPERATURE',match(raw,r'^coretemp\s+Package id 0\s+([^\r\n]+)')),('CPU PACKAGE POWER',package)]
     for i,(k,v) in enumerate(metrics):
-        x=40+786*i; rect(x,120,762,100,'#182333'); text(x+20,155,k,23,'#7DD3FC'); text(x+20,201,v,32,limit=36)
-    for i,(name,data) in enumerate(panels):
-        x=40+(i%3)*1048; y=250+(i//3)*525
-        rect(x,y,1024,500,'#182333'); text(x+20,y+40,f'{i+1:02d} / '+name,27,'#7DD3FC',56)
-        for j,(k,v) in enumerate(data[:18]):
-            yy=y+70+j*23; text(x+20,yy,k,18,'#94A3B8',33); text(x+408,yy,v,18,limit=54)
-    text(40,1840,'PRIVATE INFRASTRUCTURE DATA | Review before sharing | Full values and additional rows in six TXT reports.',23,'#FBBF24',180)
-    text(40,1875,'Standalone preview | Collector v1.3 | Missing values are not fabricated. No automatic upload.',22,'#94A3B8',180)
+        x=40+786*i; rect(x,116,762,110,PANEL)
+        text(x+20,145,k,22,LABEL,722); text(x+20,189,v,38,'#F1F5F9',722,True)
+        m=re.match(r'^(\d+(?:\.\d+)?)%',v)
+        if i<2 and m:
+            rect(x+20,210,722,6,'#334155')
+            pct=max(0,min(100,float(m.group(1))))
+            if pct: rect(x+20,210,max(1,round(722*pct/100)),6,CYAN)
+    panel(40,250,340,'01 / PROCESSOR & MEMORY')
+    items(64,329,[
+        ('Processor',f('Model name')),('Physical cores / threads',f('Visible physical cores')+' / '+f('CPU(s)')),
+        ('CPU frequency (MHz)',f('CPU min MHz')+' - '+f('CPU max MHz')),('Installed memory',f('Installed physical RAM')),
+        ('Used / available RAM',f('RAM used (total-available)')+' / '+f('RAM available')),
+        ('Memory slots in use',f('Occupied slots identified')+' / '+f('Memory slots reported')),
+        ('Memory type / speed',match(raw,r'^[ \t]+Type:[ \t]*([^\r\n]+)')+' / '+match(raw,r'^[ \t]+Configured Memory Speed:[ \t]*([^\r\n]+)'))],36)
+    panel(1088,250,340,'02 / NETWORK & CONNECTIVITY')
+    items(1112,329,[
+        ('Management (vmbr0)',match(raw,r'^vmbr0\s+\S+\s+([0-9.]+/\d+)')),('Default gateway',match(raw,r'^default via\s+(\S+)\s+dev\s+vmbr0\b')),
+        ('DNS resolver',match(raw,r'^nameserver\s+(\S+)')),('Permanent MAC (first NIC)',f('Permanent hardware MAC')),
+        ('Link / duplex / MTU',f('Link speed')+' / '+f('Duplex (kernel)')+' / '+f('MTU (bytes)')),
+        ('Tailscale address',match(raw,r'^tailscale0\s+\S+\s+([0-9.]+/\d+)')),
+        ('Tailscale / warnings',f('Backend state')+' / '+f('Reported health warnings'))],36)
+    panel(2136,250,340,'03 / STORAGE & FIRMWARE')
+    items(2160,329,[('Physical disks detected',str(len(disk_lines)) if disk_lines else UNKNOWN),('Root filesystem used',root),('Motherboard',f('Motherboard')),('BIOS version',f('BIOS version'))],33)
+    text(2160,461,'DEVICE INVENTORY (first 3 disks)',20,LABEL,976,True)
+    for i,d in enumerate(disk_lines[:3]): text(2160,492+i*30,re.sub(r'\s{2,}',' | ',d.strip()),21,WHITE,976)
+    if not disk_lines: note(2160,492,'Unavailable; see Full-Audit.txt.')
+    panel(40,614,462,'04 / SYSTEM HEALTH & NOTES')
+    containers=re.findall(r'^[ \t]*\d+[ \t]+running[ \t]+(\S+)[ \t]*$',raw,re.M)
+    items(64,693,[('Failed system services',match(raw,r'^(\d+) loaded units listed\.')),('Running containers',', '.join(containers) if containers else 'See full inventory'),('Kernel',f('Kernel')),('Report time',f('Report time')),('Proxmox VE',pve)],36)
+    note(64,890,'Power details and projections: see section 05.',GOLD)
+    for i,v in enumerate(['Network: first physical adapter; full details in Full-Audit.txt.','Container names shown when parsed; see full inventory.','Snapshot only; not a complete hardware health diagnosis.','Unknown values are not evidence of good health.']): note(64,935+i*32,v)
+    panel(1088,614,462,'05 / POWER & ENERGY INTELLIGENCE')
+    tile(1112,669,'CPU PACKAGE POWER',package,'5-second hardware sample',LABEL if package==UNKNOWN else GREEN)
+    tile(1608,669,'PLATFORM POWER (PSYS)',platform,'Energy domain; not wall power',LABEL if platform==UNKNOWN else GREEN)
+    tile(1112,785,'WALL-OUTLET POWER','Not measured','External meter required',LABEL)
+    tile(1608,785,'WHOLE-PC POWER SCENARIO','10 - 25 W','Illustrative; not measured',GOLD)
+    tile(1112,901,'PROJECTED MONTHLY ENERGY','7.20 - 18.00 kWh','Illustrative range; 24/7 for 30 days',GOLD)
+    tile(1608,901,'PROJECTED MONTHLY COST (USD)','$1.08 - $2.70','$0.15/kWh; excludes fees and taxes',GOLD)
+    note(1112,1031,'CPU and platform domains may overlap; never add them.')
+    note(1112,1057,'Controller power: '+controller+' | See Energy-Summary.txt.')
+    panel(2136,614,462,'06 / DEVICE & OPERATING SYSTEM')
+    root_match=re.search(r'^\S+[ \t]+\S+[ \t]+(\S+)[ \t]+(\S+)[ \t]+\S+[ \t]+\d+%[ \t]+/[ \t]*$',raw,re.M)
+    root_capacity=(root_match[2]+' used / '+root_match[1]+' total') if root_match else UNKNOWN
+    items(2160,693,[('Operating system',f('Operating system')),('System architecture',f('Architecture')),('CPU supported modes',f('CPU op-mode(s)')),('Usable memory (Linux)',f('Usable RAM (Linux)')),('Raw disk capacity',capacity),('Root filesystem',root_capacity),('BIOS release date',f('BIOS date')),('Graphics controllers',str(len(gpu)) if gpu else 'Not reported')],32)
+    text(2160,950,'GRAPHICS HARDWARE (PCI inventory)',20,LABEL,976,True)
+    for i,g in enumerate(gpu[:2]): text(2160,982+i*30,g,22,WHITE,976,True)
+    if not gpu: note(2160,982,'No PCI graphics controller reported; see full audit.')
+    note(2160,1056,'GPU memory not measured; raw disk capacity is not free VM storage.')
+    panel(40,1100,710,'07 / STORAGE HEALTH & RELIABILITY')
+    items(64,1179,[('SMART drives detected',f('SMART disks detected')),('Passed / Review / Unknown',f('SMART passed')+' / '+f('SMART review')+' / '+f('SMART unknown'))],34)
+    smart_rows=rows(raw,'EIIT_DISK',8)
+    table(64,1258,['Device','SMART','Temp.','Wear used','Power-on','Written','Media errors','Critical flags'],smart_rows[:4],[124,114,100,106,136,122,126,148],True)
+    if not smart_rows: note(64,1298,'No SMART rows returned; review Storage-Report.txt.')
+    text(64,1473,'LOCAL LVM THIN POOLS (first 2; all in TXT)',22,HEAD,976,True)
+    pools=rows(raw,'EIIT_POOL',5)
+    for i,r in enumerate(pools[:2]): text(64,1515+i*35,r[0]+'/'+r[1]+' | '+r[2]+' | Data: '+r[3]+' | Metadata: '+r[4],21,WHITE,976)
+    if not pools: note(64,1515,'No thin-pool rows returned; see detailed report.')
+    for i,v in enumerate(['Proxmox cached storage entries: '+str(len(rows(raw,'EIIT_STORAGE',3)))+' reported.','NVMe wear is endurance used, not remaining time.','Passed SMART does not guarantee drive reliability.','First 4 drives shown; N/A = unavailable or unsupported.','SATA vendor-specific wear is not converted.','Full inventory, spare capacity and errors: Storage-Report.txt.']): note(64,1594+i*32,v)
+    panel(1088,1100,710,'08 / PROXMOX CLUSTER & QUORUM')
+    items(1112,1179,[('Cluster mode',f('Cluster mode')),('Cluster name',f('Cluster name')),('Quorate',f('Cluster quorate')),('Member count',f('Cluster member count')),('Votes (total / expected)',f('Cluster total votes')+' / '+f('Cluster expected votes')),('Quorum threshold',f('Cluster quorum threshold')),('Corosync / cluster FS',f('Service corosync')+' / '+f('Service pve-cluster'))],32)
+    text(1112,1415,'NODE INVENTORY (cached; first 6)',22,HEAD,976,True)
+    nodes=rows(raw,'EIIT_NODE',5)
+    table(1112,1450,['Node','Status','CPU','RAM','Uptime'],nodes[:6],[330,160,140,140,206])
+    if not nodes: note(1112,1490,'Node inventory unavailable; see full cluster report.')
+    # Six rows finish at 1670; notes follow below.
+    for i,v in enumerate(['Quorum votes can include a quorum device.','Cached node metrics may be stale.','Full membership, HA and Ceph status: Cluster-Report.txt.']): note(1112,1714+i*32,v)
+    panel(2136,1100,710,'09 / SECURITY POSTURE ASSESSMENT')
+    security=[('SSH root login','SSH root login'),('SSH password auth','SSH password authentication'),('SSH public key auth','SSH public key authentication'),('Datacenter firewall flag','Firewall datacenter enabled'),('Node firewall flag','Firewall node enabled')]
+    entries=[(label,f(key)) for label,key in security]+[('Firewall services',f('Service pve-firewall')+' / '+f('Service proxmox-firewall'))]+[(label,f(key)) for label,key in [('Fail2ban service','Service fail2ban'),('Cached package upgrades','Cached upgradable packages'),('Newest APT index (UTC)','Newest APT package index UTC'),('CPU vulnerable reports','CPU vulnerable reports'),('CPU entries checked','CPU vulnerability entries'),('Secure Boot','Secure Boot'),('TPM device observed','TPM device observed'),('Reboot-required marker','Reboot-required marker'),('Local PVE certificate expiry','Local PVE certificate expiry')]]
+    items(2160,1179,entries,32)
+    note(2160,1670,'SSH defaults exclude Match rules; firewall flags do not prove filtering.',GOLD)
+    for i,v in enumerate(['Cached updates are not a live patch or CVE check.','CPU status is limited to kernel-reported entries.','Full listeners and evidence: Security-Report.txt. No compliance verdict.']): note(2160,1703+i*32,v)
+    rect(40,1832,3120,2,'#334155')
+    text(40,1865,'LOCAL AUDIT EXPORT / Full-Audit.txt + Energy, Device, Storage, Cluster & Security reports',22,HEAD,3120,True)
+    text(40,1890,'PRIVATE INFRASTRUCTURE DATA | REVIEW BEFORE SHARING | Long values and additional rows: see full TXT reports.',18,LABEL,3120)
     svg.append('</svg>'); write('Hardware-Dashboard.svg','\n'.join(svg))
 
 
@@ -215,10 +300,76 @@ def builtin_png(src, target):
         chunk(b'IDAT',b''.join(compressed))+chunk(b'IEND',b''))
 
 
+def native_cairo_png(src, target):
+    """Render our own rect/text scene with the host's native Cairo library.
+    No pip module or package installation. Uses system sans-serif fonts.
+    """
+    import ctypes as C
+    import ctypes.util
+    import xml.etree.ElementTree as ET
+    name=C.util.find_library('cairo') or 'libcairo.so.2'
+    lib=C.CDLL(name)
+    P=C.c_void_p; I=C.c_int; D=C.c_double; S=C.c_char_p
+    def bind(name, args, result=None):
+        fn=getattr(lib,'cairo_'+name); fn.argtypes=args; fn.restype=result
+        return fn
+    surface_create=bind('image_surface_create',[I,I,I],P)
+    surface_status=bind('surface_status',[P],I)
+    create=bind('create',[P],P); status=bind('status',[P],I)
+    destroy=bind('destroy',[P]); surface_destroy=bind('surface_destroy',[P])
+    rgb=bind('set_source_rgb',[P,D,D,D]); rectangle=bind('rectangle',[P,D,D,D,D])
+    fill=bind('fill',[P]); move=bind('move_to',[P,D,D])
+    font=bind('select_font_face',[P,S,I,I]); size=bind('set_font_size',[P,D])
+    show=bind('show_text',[P,S]); save=bind('save',[P]); restore=bind('restore',[P])
+    clip=bind('clip',[P]); write_png=bind('surface_write_to_png',[P,S],I)
+    class Extents(C.Structure):
+        _fields_=[(n,D) for n in ('x_bearing','y_bearing','width','height','x_advance','y_advance')]
+    extent=bind('text_extents',[P,S,C.POINTER(Extents)])
+    root=ET.parse(src).getroot()
+    w,h=int(root.attrib['width']),int(root.attrib['height'])
+    if (w,h)!=(3200,1900): raise ValueError('Unexpected dashboard dimensions')
+    surface=surface_create(0,w,h); ctx=None
+    try:
+        if surface_status(surface): raise RuntimeError('Cairo surface creation failed')
+        ctx=create(surface)
+        if status(ctx): raise RuntimeError('Cairo context creation failed')
+        for element in root:
+            a=element.attrib; tag=element.tag.rsplit('}',1)[-1]
+            x,y=int(a['x']),int(a['y'])
+            rgb(ctx,*(v/255 for v in bytes.fromhex(a['fill'].lstrip('#'))))
+            if tag=='rect':
+                rectangle(ctx,x,y,int(a['width']),int(a['height'])); fill(ctx)
+            elif tag=='text':
+                fs=int(a['font-size']); maxw=int(a.get('data-max-width',w-x))
+                font(ctx,b'sans-serif',0,1 if a.get('font-weight')=='bold' else 0)
+                size(ctx,fs); value=element.text or ''; e=Extents()
+                def fits(v):
+                    extent(ctx,v.encode('utf-8'),C.byref(e))
+                    return max(e.x_advance,e.x_bearing+e.width)<=maxw
+                if not fits(value):
+                    while value and not fits(value+'…'): value=value[:-1]
+                    value+='…'
+                save(ctx)
+                rectangle(ctx,x,y-fs*1.25,maxw,fs*1.55); clip(ctx)
+                move(ctx,x,y); show(ctx,value.encode('utf-8')); restore(ctx)
+            else: raise ValueError('Unsupported dashboard element: '+tag)
+        if status(ctx) or write_png(surface,os.fsencode(target)):
+            raise RuntimeError('Native Cairo PNG rendering failed')
+    finally:
+        if ctx: destroy(ctx)
+        surface_destroy(surface)
+
+
 def png(out):
     src=out/'Hardware-Dashboard.svg'; target=out/'Hardware-Dashboard.png'
-    # Prefer the same system-font appearance when an optional renderer exists.
-    # A clean host still produces a PNG using the built-in renderer.
+    # Native Cairo provides smooth typography without a Python graphics package.
+    try:
+        native_cairo_png(src,target)
+        print('PNG renderer: native Cairo (smooth fonts)')
+        return True
+    except (OSError,RuntimeError,ValueError,AttributeError):
+        target.unlink(missing_ok=True)
+    # Use optional renderers when available.
     if shutil.which('rsvg-convert'):
         try:
             subprocess.run(['rsvg-convert','-o',str(target),str(src)],check=True,timeout=60)
@@ -231,6 +382,7 @@ def png(out):
         return True
     except Exception:
         target.unlink(missing_ok=True)
+    print('WARNING: smooth renderer unavailable; PNG uses emergency bitmap lettering.')
     builtin_png(src,target)
     return True
 
