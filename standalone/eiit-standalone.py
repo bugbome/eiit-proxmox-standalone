@@ -103,14 +103,135 @@ def reports(raw, out):
     svg.append('</svg>'); write('Hardware-Dashboard.svg','\n'.join(svg))
 
 
+# Built-in raster renderer for the limited SVG vocabulary emitted by reports().
+# No external packages or fonts. Bitmap lettering is intentionally different
+# from the SVG's system fonts, but both formats use the same data and layout.
+def builtin_png(src, target):
+    import struct
+    import zlib
+    import xml.etree.ElementTree as ET
+
+    # Five-column, seven-row bitmap glyphs, encoded as five-bit row values.
+    glyphs = {
+        'A':(14,17,17,31,17,17,17),'B':(30,17,17,30,17,17,30),
+        'C':(14,17,16,16,16,17,14),'D':(30,17,17,17,17,17,30),
+        'E':(31,16,16,30,16,16,31),'F':(31,16,16,30,16,16,16),
+        'G':(14,17,16,23,17,17,15),'H':(17,17,17,31,17,17,17),
+        'I':(14,4,4,4,4,4,14),'J':(7,2,2,2,18,18,12),
+        'K':(17,18,20,24,20,18,17),'L':(16,16,16,16,16,16,31),
+        'M':(17,27,21,21,17,17,17),'N':(17,25,21,19,17,17,17),
+        'O':(14,17,17,17,17,17,14),'P':(30,17,17,30,16,16,16),
+        'Q':(14,17,17,17,21,18,13),'R':(30,17,17,30,20,18,17),
+        'S':(15,16,16,14,1,1,30),'T':(31,4,4,4,4,4,4),
+        'U':(17,17,17,17,17,17,14),'V':(17,17,17,17,17,10,4),
+        'W':(17,17,17,21,21,21,10),'X':(17,17,10,4,10,17,17),
+        'Y':(17,17,10,4,4,4,4),'Z':(31,1,2,4,8,16,31),
+        'a':(0,0,14,1,15,17,15),'b':(16,16,22,25,17,17,30),
+        'c':(0,0,14,17,16,17,14),'d':(1,1,13,19,17,17,15),
+        'e':(0,0,14,17,31,16,14),'f':(6,9,8,28,8,8,8),
+        'g':(0,0,15,17,15,1,14),'h':(16,16,22,25,17,17,17),
+        'i':(4,0,12,4,4,4,14),'j':(2,0,6,2,2,18,12),
+        'k':(16,16,18,20,24,20,18),'l':(12,4,4,4,4,4,14),
+        'm':(0,0,26,21,21,21,21),'n':(0,0,22,25,17,17,17),
+        'o':(0,0,14,17,17,17,14),'p':(0,0,30,17,30,16,16),
+        'q':(0,0,15,17,15,1,1),'r':(0,0,22,25,16,16,16),
+        's':(0,0,15,16,14,1,30),'t':(8,8,28,8,8,9,6),
+        'u':(0,0,17,17,17,19,13),'v':(0,0,17,17,17,10,4),
+        'w':(0,0,17,17,21,21,10),'x':(0,0,17,10,4,10,17),
+        'y':(0,0,17,17,15,1,14),'z':(0,0,31,2,4,8,31),
+        '0':(14,17,19,21,25,17,14),'1':(4,12,4,4,4,4,14),
+        '2':(14,17,1,2,4,8,31),'3':(30,1,1,14,1,1,30),
+        '4':(2,6,10,18,31,2,2),'5':(31,16,16,30,1,1,30),
+        '6':(14,16,16,30,17,17,14),'7':(31,1,2,4,8,8,8),
+        '8':(14,17,17,14,17,17,14),'9':(14,17,17,15,1,1,14),
+        ' ':(0,0,0,0,0,0,0),'.':(0,0,0,0,0,12,12),
+        ',':(0,0,0,0,4,4,8),':':(0,4,4,0,4,4,0),
+        ';':(0,4,4,0,4,4,8),'-':(0,0,0,31,0,0,0),
+        '_':(0,0,0,0,0,0,31),'/':(1,2,2,4,8,8,16),
+        '\\':(16,8,8,4,2,2,1),'|':(4,4,4,4,4,4,4),
+        '(':(2,4,8,8,8,4,2),')':(8,4,2,2,2,4,8),
+        '[':(14,8,8,8,8,8,14),']':(14,2,2,2,2,2,14),
+        '%':(25,25,2,4,8,19,19),'$':(4,15,20,14,5,30,4),
+        '+':(0,4,4,31,4,4,0),'=':(0,0,31,0,31,0,0),
+        '?':(14,17,1,2,4,0,4),'!':(4,4,4,4,4,0,4),
+        '#':(10,10,31,10,31,10,10),'&':(12,18,20,8,21,18,13),
+        '@':(14,17,23,21,23,16,14),'~':(0,0,9,22,0,0,0),
+        '<':(2,4,8,16,8,4,2),'>':(8,4,2,1,2,4,8),
+        '"':(10,10,0,0,0,0,0),"'":(4,4,0,0,0,0,0),
+        '*':(0,21,14,31,14,21,0),'°':(6,9,9,6,0,0,0),
+        '…':(0,0,0,0,0,21,0),'–':(0,0,0,31,0,0,0),
+        '—':(0,0,0,31,0,0,0),
+    }
+    root = ET.parse(src).getroot()
+    width, height = int(root.attrib['width']), int(root.attrib['height'])
+    if (width, height) != (3200,1900):
+        raise ValueError('Unexpected dashboard dimensions')
+    stride = width*3
+    pixels = bytearray(stride*height)
+
+    def fill(x0,y0,x1,y1,color):
+        x0,y0=max(0,x0),max(0,y0)
+        x1,y1=min(width,x1),min(height,y1)
+        if x0>=x1 or y0>=y1:
+            return
+        row=color*(x1-x0)
+        for yy in range(y0,y1):
+            offset=yy*stride+x0*3
+            pixels[offset:offset+len(row)]=row
+
+    for element in root:
+        a=element.attrib
+        color=bytes.fromhex(a['fill'].lstrip('#'))
+        tag=element.tag.rsplit('}',1)[-1]
+        x,y=int(a['x']),int(a['y'])
+        if tag=='rect':
+            fill(x,y,x+int(a['width']),y+int(a['height']),color)
+        elif tag=='text':
+            size=int(a['font-size'])
+            sx=size*0.10
+            sy=size*0.115
+            top=y-7*sy
+            for i,char in enumerate(element.text or ''):
+                bitmap=glyphs.get(char,glyphs['?'])
+                left=x+i*6*sx
+                for row,bits in enumerate(bitmap):
+                    for col in range(5):
+                        if bits & (16 >> col):
+                            fill(round(left+col*sx),round(top+row*sy),
+                                 round(left+(col+1)*sx),round(top+(row+1)*sy),color)
+        else:
+            raise ValueError('Unsupported dashboard element: '+tag)
+
+    def chunk(tag,data):
+        return (struct.pack('>I',len(data))+tag+data+
+                struct.pack('>I',zlib.crc32(tag+data)&0xffffffff))
+    compressor=zlib.compressobj(6)
+    compressed=[]
+    for y in range(height):
+        compressed.append(compressor.compress(b'\x00'+pixels[y*stride:(y+1)*stride]))
+    compressed.append(compressor.flush())
+    target.write_bytes(b'\x89PNG\r\n\x1a\n'+
+        chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+
+        chunk(b'IDAT',b''.join(compressed))+chunk(b'IEND',b''))
+
+
 def png(out):
     src=out/'Hardware-Dashboard.svg'; target=out/'Hardware-Dashboard.png'
+    # Prefer the same system-font appearance when an optional renderer exists.
+    # A clean host still produces a PNG using the built-in renderer.
     if shutil.which('rsvg-convert'):
-        subprocess.run(['rsvg-convert','-o',str(target),str(src)],check=True,timeout=60)
-    else:
-        try: import cairosvg
-        except ImportError: return False
+        try:
+            subprocess.run(['rsvg-convert','-o',str(target),str(src)],check=True,timeout=60)
+            return True
+        except (OSError,subprocess.SubprocessError):
+            target.unlink(missing_ok=True)
+    try:
+        import cairosvg
         cairosvg.svg2png(url=str(src),write_to=str(target))
+        return True
+    except Exception:
+        target.unlink(missing_ok=True)
+    builtin_png(src,target)
     return True
 
 
@@ -136,9 +257,9 @@ def main():
         except Exception as exc:
             (out/'Hardware-Dashboard.png').unlink(missing_ok=True); print('PNG conversion failed:',exc); converted=False
         print('Reports saved locally:',out.resolve())
-        print('PNG generated.' if converted else 'SVG dashboard generated; PNG requires rsvg-convert or CairoSVG.')
+        print('SVG and PNG dashboards generated.' if converted else 'PNG generation failed; SVG and text reports retained.')
         if result.stderr or 'SECTION PARTIAL:' in result.stdout: print('Warning: collector reported incomplete checks; review Full-Audit.txt.')
-        return 0
+        return 0 if converted else 1
     except (OSError,ValueError,subprocess.SubprocessError) as exc:
         print('EIIT failed:',exc); return 1
 
