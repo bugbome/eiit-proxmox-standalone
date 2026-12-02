@@ -1,0 +1,40 @@
+# Infrastructure outputs — never commit live reports
+EIIT-*/
+eiit-standalone-reports/
+eiit-network-validation/
+eiit-reports/
+eiit-single-test.*/
+eiit-style-test.*/
+eiit-png-test.*/
+eiit-standalone-test.*/
+Full-Audit.txt
+Energy-Summary.txt
+Device-Summary.txt
+Storage-Report.txt
+Cluster-Report.txt
+Security-Report.txt
+Hardware-Dashboard.png
+Hardware-Dashboard.svg
+*.log
+*.trace
+
+# Credentials and local configuration
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa
+id_ed25519
+pve_lab
+proxmox-nodes.json
+
+# Local caches and work files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.DS_Store
+Thumbs.db
+*.tmp

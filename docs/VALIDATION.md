@@ -34,8 +34,8 @@ The consistency test verifies selected displayed values against collected text, 
 ## Outstanding before public distribution
 
 - Fresh-install/non-clustered host and additional versions/hardware remain untested. Do not claim universal compatibility.
-- Review Git history and all branches for sensitive material; check license/ownership of the source and select a license with owner approval.
-- Verify release artifact SHA-256 against the final downloaded script and publish a versioned release with clear limitations.
+- Review Git history and all branches for sensitive material; confirm rights to distribute all source material under the owner-approved Apache License 2.0 and retain applicable third-party notices.
+- The release-candidate script SHA-256 matched GitHub, the Windows download and both physical hosts: see SHA256SUMS. Reverify the final versioned release artifact before publication.
 - Public visibility requires explicit owner authorization.
 
 This is a local read-only audit of infrastructure configuration and reported telemetry, not a penetration test, compliance certification or live vulnerability database scan. Report creation and temporary source extraction write local files. Keep reports and traces private, including after copying them to another system.

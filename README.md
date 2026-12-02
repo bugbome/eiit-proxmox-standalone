@@ -24,3 +24,17 @@ Smooth PNG fonts use existing native Cairo or a supported optional renderer. An 
 ## Maintainers
 
 The readable source files remain alongside the bundled entry point. See [standalone documentation](standalone/README.md). Keep the embedded sources in sync whenever the collector, renderer or tests change. This is a private release candidate, not a stable public release.
+
+## Verify your download
+
+Download [SHA256SUMS](SHA256SUMS) alongside the script from the same trusted version, then run:
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+Review the source and verify the expected checksum before execution. A checksum verifies artifact consistency, not the publisher's identity.
+
+## License and project policies
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). If redistributing the standalone executable, include the applicable license and attribution notices with it. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). The project is still a private release candidate; public distribution is pending source-rights, history and release review.
