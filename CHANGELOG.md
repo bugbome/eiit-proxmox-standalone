@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v1.0.0 release candidate
+## v1.0.0-beta.1 (2026-12-02)
 
 - Self-contained Bash launcher embedding the original hardware collector, Linux-native renderer and synthetic test suite.
 - Automatic 3200 × 1900 PNG and SVG dashboards plus six text reports; approved Fleet-inspired design and smooth native Cairo rendering when available.

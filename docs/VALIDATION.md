@@ -48,7 +48,7 @@ The consistency test verifies selected displayed values against collected text, 
 ## Outstanding before public distribution
 
 - Fresh-install and non-clustered virtual machine execution verified on Proxmox VE 9.3.1. Additional versions, physical hardware and broader compatibility remain unverified.
-- Review Git history and all branches for sensitive material; confirm rights to distribute all source material under the owner-approved Apache License 2.0 and retain applicable third-party notices.
+- The active replacement repository history was reviewed for sensitive material and personal email metadata. The owner confirmed distribution rights under Apache License 2.0. Retain applicable third-party notices.
 - The release-candidate script SHA-256 matched GitHub, the Windows download and both physical hosts: see SHA256SUMS. Reverify the final versioned release artifact before publication.
 - Public visibility requires explicit owner authorization.
 

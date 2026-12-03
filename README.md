@@ -2,7 +2,7 @@
 
 Portable Proxmox hardware intelligence, system health, security assessment and automated infrastructure reporting without device registration.
 
-## Quick start — single-file edition (development preview)
+## Quick start — single-file edition (v1.0.0-beta.1)
 
 Download [eiit-standalone.sh](eiit-standalone.sh) using GitHub's download raw file control (authentication required while private). Transfer it to an authorized Proxmox host if necessary, review its source, then run as root:
 
@@ -23,7 +23,7 @@ Smooth PNG fonts use existing native Cairo or a supported optional renderer. An 
 
 ## Maintainers
 
-The readable source files remain alongside the bundled entry point. See [standalone documentation](standalone/README.md). Keep the embedded sources in sync whenever the collector, renderer or tests change. This is a private release candidate, not a stable public release.
+The readable source files remain alongside the bundled entry point. See [standalone documentation](standalone/README.md). Keep the embedded sources in sync whenever the collector, renderer or tests change. This is an initial beta, not a stable release.
 
 ## Verify your download
 
@@ -37,4 +37,4 @@ Review the source and verify the expected checksum before execution. A checksum 
 
 ## License and project policies
 
-Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). If redistributing the standalone executable, include the applicable license and attribution notices with it. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). The project is still a private release candidate; public distribution is pending source-rights, history and release review.
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). If redistributing the standalone executable, include the applicable license and attribution notices with it. See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md). The initial beta has limited compatibility validation. Review docs/VALIDATION.md before deployment.
